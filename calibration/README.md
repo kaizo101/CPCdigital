@@ -50,6 +50,18 @@ Normal tests do not modify the snapshot. After an intentionally approved
 strategy change, regenerate it with `npm run calibrate:baseline` and inspect
 the diff.
 
+For the behaviour-neutral 0.8.3 refactor, CI also runs
+`npm run test:refactor:calibration` and `npm run test:refactor:actions`. The
+first compares every deterministic snapshot field exactly, including raw
+observations; no drift tolerance applies. The second compares SHA-256 hashes
+of the complete public hand-event history for 20 seeded hands per each of the
+24 combinations against the
+[pre-refactor action trace](v0.8.3-pre-refactor-20-hand-actions.json). It
+pinpoints a changed hand, but a hash cannot explain the underlying decision;
+reproduce and inspect that hand if it changes. Update either baseline only
+after an expressly approved behaviour change, not during a structural move.
+The trace was captured from the published 0.8.2 code at commit `7d63953`.
+
 ### Machine-verifiable release report
 
 `npm run calibrate:release -- --output calibration/evidence/<unique-name>.json`

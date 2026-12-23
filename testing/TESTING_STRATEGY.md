@@ -46,7 +46,7 @@ wird er erst bei tatsächlichem Bedarf umgesetzt.
 | Stufe | Zeitpunkt | Publikum | Hauptziel |
 |---|---|---|---|
 | Interne QA | fortlaufend | Entwicklung | Regeln, Zustände, Builds, Viewports und Regressionen |
-| Geführte Alpha | regulär ab 0.8.4 | persönlich eingeladene Tester | eng begrenzte Fach- oder Usability-Fragen |
+| Geführte Alpha | regulär ab 0.8.9 | persönlich eingeladene Tester | eng begrenzte Fach- oder Usability-Fragen |
 | Öffentliche Browser-Beta | ab 0.9.1 | interessierte Öffentlichkeit | Plattformbreite, Verständlichkeit und unbekannte Fehler |
 | Release Candidate | 0.9.5 | Desktop-Testgruppe | reale Windows-/Linux-Pakete und Offline-Betrieb |
 | Stable Launch | 1.0.0 | breite Öffentlichkeit | belastbarer, klar dokumentierter Erstrelease |

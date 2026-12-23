@@ -26,11 +26,11 @@ Versionsnummer in einem älteren Dokument ist keine Release-Zusage.
   [Produktnamen-Notizen](concepts/product-naming.md). Das sind Arbeitsgrundlagen,
   keine fertig implementierten Spezifikationen.
 - **Planung:** [Refactoring-Scope](plans/refactoring-v0.8.3.md),
-  [Session-Flexibilität](plans/session-flexibility-v0.8.4.md),
+  [Session-Flexibilität](plans/session-flexibility-v0.8.7.md),
   [Bankroll-Konzept](plans/bankroll-v1.0.1.md) und das
   [historische Architektur-Zielbild](plans/architektur-zielbild.md). Die
-  Dateinamen bewahren die ursprüngliche Versionsplanung; die Roadmap ist für
-  aktuelle Priorisierung maßgeblich. Abgeschlossene Meilensteine bis 0.8.1
+  Die Roadmap ist für aktuelle Priorisierung maßgeblich; historische Berichte
+  behalten ihre ursprünglichen Versionsbezüge. Abgeschlossene Meilensteine bis 0.8.1
   stehen im [Roadmap-Archiv](plans/roadmap-archiv-bis-0.8.1.md).
 - **Reviews und Audits:** [Offline-Kern-Nachtrag](reviews/offline-core-review-2026-09-29.md),
   [Wahrnehmungsgrenzen](reviews/bot-wahrnehmungsgrenze-audit-2026-09-30.md),

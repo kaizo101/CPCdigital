@@ -8,6 +8,66 @@ exclusively in the [Roadmap](ROADMAP.md).
 
 ## [Unreleased]
 
+### Changed
+
+- **0.8.3 refactor baseline:** CI now requires an exact match to the 300-hand
+  calibration snapshot and a per-hand event-history fingerprint for 20 seeded
+  hands in each of the 24 bot combinations. The ordinary tolerance-based
+  calibration command remains available for deliberate later behaviour changes.
+- **First simulation module split:** NLHE/PLO calibration profiles and target
+  corridors now live in their own declarative module; statistics/invariants
+  and report rendering have separate modules. The simulation entry point owns
+  the run and CLI; behaviour and existing target values are unchanged.
+- **Engine module boundaries:** Waiting-seat/dealer changes, blind and
+  betting-queue derivation, legal-price calculation and showdown awards moved
+  from `PokerGame` into pure modules. The state machine still owns transitions,
+  chip mutation and event order; seeded action and calibration gates remain
+  identical.
+- **Bot scoring boundaries:** The public scoring entry point now composes
+  preflop, street, NLHE defense, PLO postflop, risk, opponent-read, candidate
+  and common score modules. No weights, skill gates or action selection changed.
+  The obsolete random-action `bot.ts` was removed; the two large bot test files
+  were split by topic without removing assertions.
+- **Table UI boundaries:** Existing table and compact-action CSS, replay
+  opening, result overlay, export dialog and raise-input state were extracted;
+  desktop and compact action renderers are now separate components. Layout and
+  action behavior were not intentionally changed.
+- **Developer tooling and provenance:** The default build excludes the dormant
+  server (available via `build:server`), a pinned Prettier configuration checks
+  only the newly extracted module scope, and project-owned central engine/bot
+  files now carry AGPL SPDX notices.
+- **Runner integration coverage:** Seeded NLHE and PLO hands now test the full
+  blinds-to-showdown path through results, replay, hand history and debug
+  export. Lifecycle tests cover empty state, bust without rebuy, quick session
+  replacement and pending bot, runout and auto-start timers. Two older recovery
+  tests that could exit without checking recovery or invoked it manually were
+  replaced by tests that trigger the real error paths.
+- **Runner recording split:** v4 debug-export assembly, bot debug profiles and
+  replay construction moved to `session/runner-recording.ts`. The runner still
+  owns session state, archive persistence and scheduling; export schema and
+  decision behaviour are unchanged.
+- **Runner history ownership:** Incremental public events, private decision
+  snapshots and per-hand debug records moved to `session/runner-history.ts`.
+  The runner retains session lifecycle control; recording and export formats
+  remain unchanged.
+- **Bot timing boundary:** Variant-specific reaction sampling, computation-time
+  deduction and the pending bot-action timer moved to
+  `session/runner-bot-timing.ts`. Hand-presentation timers and turn validation
+  remain in the runner; timing and decision behaviour are unchanged.
+- **Debug export boundaries:** JSONL framing/parsing and file-download
+  integration moved to `session-debug-jsonl.ts` and
+  `session-debug-download.ts`, with schema constants kept separately.
+  V4 diagnostic compaction and record types moved to `session-debug-compact.ts`
+  and `session-debug-schema.ts`.
+  `session-debug-record.ts` retains its existing public exports and v4 format.
+
+### Fixed
+
+- **Forced-fold recovery records:** If bot scoring or a scheduled bot action
+  fails, the engine's forced fold and private decision snapshot are now also
+  captured in session history and the debug export. Normal decisions and the
+  export schema are unchanged.
+
 ## [0.8.2] — 2026-10-04
 
 ### Added

@@ -1,8 +1,8 @@
-# v0.8.4 — Session flexibility and table QoL
+# v0.8.7 — Session flexibility and table QoL
 
-Status: planning state under the previous version number; re-scoping open.
+Status: planned scope after the 0.8.3–0.8.6 foundation and bot-dynamics cuts.
 
-This document specifies the feature scope of version 0.8.4, which is
+This document specifies the feature scope of version 0.8.7, which is
 summarised in the [roadmap](../../../ROADMAP.md).
 
 ## Session setup
@@ -66,7 +66,7 @@ summarised in the [roadmap](../../../ROADMAP.md).
 New identities, repetition control, cross-stake pools, variant competence and
 later player notes follow the central document
 [Bot dynamics, stake roster and player notes](../concepts/bot-dynamics-roster-and-notes.md).
-0.8.4 implements neither a rigid quota nor a separate roster per variant.
+0.8.7 implements neither a rigid quota nor a separate roster per variant.
 
 ## Release gate
 

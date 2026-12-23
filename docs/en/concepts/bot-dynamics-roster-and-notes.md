@@ -74,15 +74,15 @@ A skilled bot should:
 - react to counter-adaptations by the user,
 - return to the baseline after misjudgements.
 
-### Street-spanning hand lines (open for 0.8.2)
+### Street-spanning hand lines (0.8.2 pilot; broader scope planned for 0.8.4)
 
-The existing action history does preserve visible actions, and there are
-individual turn barrel and river bet-fold rules. The intention of the
-**chosen** flop action, however, is not retained in general in the hand
-memory: `determineLineCommitment()` recomputes the plan on every decision
-from the current hand/board evaluation. A bluff can therefore lose its
-rationale, or an aggressive line can arise that the bot had not started in
-the first place.
+The action history preserves visible actions, and there are individual turn
+barrel and river bet-fold rules. The 0.8.2 pilot retains an actually chosen
+flop bluff or semi-bluff bet until the turn review. Other intentions and river
+continuation are not generally retained in hand memory:
+`determineLineCommitment()` can still recompute a plan from the current
+hand/board evaluation. A line can therefore lose its original rationale, or
+an aggressive line can arise that the bot had not started in the first place.
 
 For the running hand, the chosen line should be preserved with its starting
 street, intention (value, protection, semi-bluff, bluff or pot control) and a
@@ -106,7 +106,7 @@ they check continuation **and** justified abort, skill differences, the
 NLHE/PLO separation and the absence of forced multi-street bluffs or
 uncommitted deep-stack shoves.
 
-**First implementation cut:** An actually chosen, unopened flop bet with the
+**0.8.2 implementation cut:** An actually chosen, unopened flop bet with the
 intent `bluff` or `semi-bluff` remains in the hand memory until the turn
 decision. A narrow turn review uses the perceived hand, public counter-play
 and separate NLHE/PLO conditions. Its result (`continue`, `replan`, `abort`

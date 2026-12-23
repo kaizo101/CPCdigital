@@ -1,9 +1,9 @@
-# v0.8.4 — Session-Flexibilität und Tisch-QoL
+# v0.8.7 — Session-Flexibilität und Tisch-QoL
 
-Status: Planungsstand unter der bisherigen Versionsnummer; Neuzuschnitt offen.
+Status: geplanter Umfang nach den Struktur- und Bot-Dynamik-Blöcken 0.8.3–0.8.6.
 
 Dieses Dokument konkretisiert den Funktionsumfang der in der
-[Roadmap](../../../ROADMAP.md) zusammengefassten Version 0.8.4.
+[Roadmap](../../../ROADMAP.md) zusammengefassten Version 0.8.7.
 
 ## Session-Setup
 
@@ -67,7 +67,7 @@ Dieses Dokument konkretisiert den Funktionsumfang der in der
 Neue Identitäten, Wiederholungssteuerung, stakeübergreifende Pools,
 Variantenkompetenz und spätere Spielernotizen folgen dem zentralen Dokument
 [Bot-Dynamik, Stake-Roster und Spielernotizen](../concepts/bot-dynamics-roster-and-notes.md).
-0.8.4 implementiert keine starre Quote und keinen separaten Roster pro
+0.8.7 implementiert keine starre Quote und keinen separaten Roster pro
 Variante.
 
 ## Release-Gate

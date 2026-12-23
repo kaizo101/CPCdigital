@@ -9,7 +9,8 @@ supported range.
 npm ci
 npm run dev          # Vite + Electron
 npm test             # all workspace tests
-npm run build        # build all workspaces and type-check the client
+npm run build        # offline client, shared types, engine and Electron (no server)
+npm run lint         # scoped Prettier check plus client typecheck
 npm run test:responsive
 ```
 
@@ -115,7 +116,11 @@ draw and stud games therefore require more than new configuration.
 ## Starting the dormant server prototype locally
 
 The server is not part of the v1 runtime path and is not started by
-`npm run dev`. For a deliberate local run, at least a strong JWT secret and a
+`npm run dev` or the default `npm run build`. Its provisional v2 boundary is
+the `@cpc/shared`/`@cpc/poker-engine` package API, not a live dependency of
+the offline runner, local persistence or UI. Build it explicitly with
+`npm run build:server`; `npm run test:server` runs its isolated tests. For a
+deliberate local run, at least a strong JWT secret and a
 local database path must be set:
 
 ```bash
@@ -167,10 +172,17 @@ Turn C-Bet.
 
 `npm run test:calibration` runs the deterministic layer 2 smoke for all 24
 variant/archetype/format combinations. It compares 300 hands per combination
-with the versioned 0.8.2 foundation snapshot and also runs in CI. Rates warn
+with the versioned 0.8.2 foundation snapshot. Rates warn
 at more than 2 percentage points of drift and fail above 5 percentage points;
 AF uses absolute thresholds of 0.2 and 0.5. `npm run calibrate:baseline`
 updates the reference only after a deliberately approved behaviour change.
+
+During the behaviour-neutral 0.8.3 refactor, CI instead enforces the stricter
+`npm run test:refactor:calibration` comparison and the short per-hand
+`npm run test:refactor:actions` trace. The exact snapshot check catches even
+sub-threshold metric or count changes; the action trace identifies the first
+changed variant/archetype/format/hand. Neither reference may be refreshed to
+make an unintended refactor difference pass.
 
 For the bot-relevant release gate,
 `npm run calibrate:release -- --output calibration/evidence/<eindeutiger-name>.json`
@@ -228,9 +240,15 @@ Scoring weights and betting factors are tuned manually.
 
 - `npm test` runs all workspace tests with Vitest
 - `npm run test:calibration` checks the deterministic 300-hand baseline of all
-  24 bot combinations; this short calibration smoke runs in CI
+  24 bot combinations with drift thresholds
+- `npm run test:refactor:calibration` and `npm run test:refactor:actions` enforce
+  exact behaviour preservation in the 0.8.3 CI gate
 - Test files are located next to the source files (`*.test.ts`)
 - Client, engine and server configuration tests run in separate workspaces
+- `npm run format` writes only the listed 0.8.3 extracted modules and split
+  tests; `npm run format:check` checks the same scope. `npm run lint` adds the
+  client typecheck. This is gradual formatting adoption, not a claim that the
+  untouched repository already conforms to Prettier or that ESLint is present.
 - `npm run test:responsive` starts the built client in Chrome/Chromium and
   checks 1440×1000, 1024×768, 844×390 and 390×844 for clipped cards, seats,
   action bar overlaps and the portrait guard
@@ -348,6 +366,11 @@ calibration gates remain mandatory. Release tags are only created after a
 successful gate on the checked release commit and are published together with
 the associated branch.
 
+If a signing key is configured, future release tags can be signed and checked
+locally with `git tag -s vX.Y.Z <release-commit>` and `git tag -v vX.Y.Z`
+before publishing the new tag. This is optional release hygiene, not a 0.8.3
+gate; do not rewrite already published tags just to add a signature.
+
 The current technical finding is documented in the
 [public readiness audit of 29 July 2026](security/audits/2026-07-29-public-readiness.md).
 
@@ -379,5 +402,6 @@ The current technical finding is documented in the
   a possible v2 integration, but is not imported by the offline client and is
   not a v1 production path. Its current hardening does not replace a production
   security audit.
-- **Formatting**: a shared Prettier configuration is not yet checked in; the
-  mechanical standardisation is planned for the code quality block in v0.8.3.
+- **Formatting**: Prettier is pinned and checks the extracted 0.8.3 modules.
+  Older modules remain outside the formatting scope until their own edits to
+  avoid unrelated mechanical diffs.

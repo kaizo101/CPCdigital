@@ -1,11 +1,24 @@
 # v0.8.3 — Refactoring scope
 
-Status: planning state under the previous version number; re-scoping open.
+Status: module implementation complete; final release sign-off remains open.
+Behaviour changes are out of scope. Strict
+pre-refactor regression gates and seeded runner integration tests are in place.
+Simulation profiles, statistics and reporting, runner recording/history/bot
+timing, and debug v4 schema/compaction/JSONL/download have separate modules.
+The engine now delegates waiting-seat/dealer calculations, betting prices and
+action queues, and showdown awards to pure modules. The bot-scoring facade
+composes preflop, street, defense, PLO, risk, opponent, candidate and common
+modules. The table CSS, replay bridge, result/export overlays and raise-input
+state are separated; the two large bot test files are split by topic.
+The dormant server has an explicit build path; Prettier checks only the new
+module scope. A missing forced-fold record in exceptional bot-error recovery
+was fixed separately from normal decision flow. Exact behaviour gates have
+shown no drift after the code cuts completed so far.
 
 This document specifies the technical scope of version 0.8.3, which is
 deliberately kept compact in the [roadmap](../../../ROADMAP.md). All
-refactorings remain behaviour-neutral and are carried out in separate
-commits.
+refactorings remain behaviour-neutral. Separate reviewable commits are the
+intended handoff; the working tree must be reviewed before recording them.
 
 ## Domain module boundaries
 
@@ -58,45 +71,60 @@ commits.
 
 ## Domain cleanup required
 
-- Derive the bet level action-based as `unopened`, open, 3-bet and 4-bet+ from
-  the actual number of raises instead of from a 4-BB sizing limit. Unusually
-  large opens and small 3-bets must be separated correctly.
 - Remove obsolete bot files such as `bot.ts` and duplicate helpers.
 - Keep the dormant `server` package clearly separated from the v1 build path
   and document its v2 interface assumptions.
 - Introduce the Prettier configuration in a separate mechanical commit and add
   documented format and lint commands.
 - Measure the production bundle again at the 0.8.3 cut. The starting value is
-  a main chunk of **522.03 KB minified or respectively 144.55 KB gzip** with a
-  general Vite warning threshold of 500 KB. Only split dynamically along
+  a main chunk of **541.78 KB minified / 149.96 KB gzip** in the pre-refactor
+  working-tree build (the earlier 0.8.2 measurement was 522.03 / 144.55 KB),
+  with a general Vite warning threshold of 500 KB. Only split dynamically along
   domain boundaries that arise anyway and check the start/replay path in
   Electron and Android afterwards. Do not merely raise the warning threshold;
   getting below 500 KB without a measurable runtime benefit is not a release
   gate of its own.
 
+The post-split offline client build measured **545.17 KB minified / 151.37 KB
+gzip** for the main chunk on 4 October 2026. The warning remains visible;
+the structural split alone did not create a useful runtime chunk boundary.
+Browser start and replay-responsive smokes and an Android debug APK build
+passed. A manual Electron/Android interaction pass remains part of release
+sign-off, not of the behaviour-neutral module move.
+
+Final working-tree verification on 4 October 2026: 704 active workspace tests
+passed; the strict calibration and public action-trace gates each matched all
+24 variant/archetype/format combinations with zero reported differences.
+Production client/server builds, lint, stake invariance, responsive smoke and
+the Android debug build also passed. This is not a clean-commit release gate.
+
 ## Behaviour-neutral gate
 
 - Workspace tests, production build and stake invariance stay green after
   every structural commit.
-- The deterministic calibration snapshot remains exactly identical; a result
-  merely within the warning or error tolerances is not sufficient.
+- The deterministic 300-hand calibration snapshot remains exactly identical
+  (`npm run test:refactor:calibration`); a result merely within the warning or
+  error tolerances is not sufficient.
+- The 20-hand-per-cell public hand-event fingerprints remain identical across
+  all 24 combinations (`npm run test:refactor:actions`). A mismatch identifies
+  the affected variant, archetype, format and hand index. These SHA-256
+  fingerprints supplement the aggregate snapshot; they are not a substitute
+  for integration tests or manual review.
 - Public facades, debug format v4, replay archives and existing persistence
   data remain compatible.
+- The action-derived bet-level correction is planned for 0.8.4 because it can
+  change decisions; do not conceal it inside a behaviour-neutral module move.
 
-## Public readiness and provenance proof
+## Licence clarity and release authenticity
 
-- Central bot and engine files receive machine-readable
-  `SPDX-FileCopyrightText` and `SPDX-License-Identifier` notices.
-- Future release tags are cryptographically signed and the local verification
-  is documented briefly; the published tag `v0.7.7` is not changed afterwards.
-- Per release a lightweight bot provenance manifest is created from exact file
-  hashes and normalised token/AST fingerprints.
-- Published releases are additionally archived at Software Heritage and
-  documented with their content-based SWHID.
-- A short monitoring and evidence preservation guide describes the handling of
-  characteristic public code fragments, suspicious repositories and AGPL
-  compliance cases.
+- Add `SPDX-FileCopyrightText` and `SPDX-License-Identifier` notices only to
+  central bot and engine files clearly owned by the project. Preserve existing
+  notices and do not claim ownership of third-party material.
+- Document how to sign and locally verify future release tags as a small
+  release practice, not a 0.8.3 gate. Do not alter already published tags.
+- Software Heritage archiving and recording the resulting SWHID are optional
+  after publication, not per-release requirements or proof of authorship.
 
-These measures are not directed at transparent forks or AGPL-compliant
-commercial use. Neither telemetry nor phone-home logic, obfuscation,
-deliberate dead code nor a hidden runtime watermark is created.
+No custom bot fingerprint manifest or general AGPL evidence-monitoring workflow
+is planned. Transparent forks and AGPL-compliant commercial reuse remain
+permitted; no telemetry, obfuscation or runtime watermark is introduced.

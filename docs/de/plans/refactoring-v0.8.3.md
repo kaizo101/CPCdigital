@@ -1,6 +1,7 @@
 # v0.8.3 — Refactoring-Scope
 
-Status: Planungsstand unter der bisherigen Versionsnummer; Neuzuschnitt offen.
+Status: in Bearbeitung; Verhaltensänderungen bleiben außerhalb dieses Blocks.
+Aktueller Fortschritt steht in der englischen Fassung.
 
 Dieses Dokument konkretisiert den technischen Umfang der in der
 [Roadmap](../../../ROADMAP.md) bewusst kompakt gehaltenen Version 0.8.3. Alle
@@ -60,16 +61,14 @@ durchgeführt.
 
 ## Fachlich notwendige Bereinigung
 
-- Bet-Level aktionsbasiert als `unopened`, Open, 3-Bet und 4-Bet+ aus der
-  tatsächlichen Raise-Anzahl ableiten statt aus einer 4-BB-Sizinggrenze.
-  Ungewöhnlich große Opens und kleine 3-Bets müssen korrekt getrennt werden.
 - Veraltete Bot-Dateien wie `bot.ts` und doppelte Helfer entfernen.
 - Das ruhende `server`-Paket klar vom v1-Buildpfad getrennt halten und seine
   v2-Schnittstellenannahmen dokumentieren.
 - Prettier-Konfiguration in einem separaten mechanischen Commit einführen und
   dokumentierte Format- sowie Lint-Befehle ergänzen.
-- Den Produktions-Bundle beim 0.8.3-Cut erneut messen. Ausgangswert ist ein
-  Hauptchunk von **522,03 KB minifiziert beziehungsweise 144,55 KB gzip** bei
+- Den Produktions-Bundle beim 0.8.3-Cut erneut messen. Ausgangswert im
+  aktuellen Build ist ein Hauptchunk von **541,78 KB minifiziert / 149,96 KB
+  gzip** (frühere 0.8.2-Messung: 522,03 / 144,55 KB) bei
   einer allgemeinen Vite-Warnschwelle von 500 KB. Nur entlang ohnehin
   entstehender fachlicher Grenzen dynamisch aufteilen und Start-/Replaypfad
   danach in Electron sowie Android prüfen. Die Warnschwelle nicht lediglich
@@ -84,23 +83,12 @@ durchgeführt.
   Ergebnis lediglich innerhalb der Warn- oder Fehlertoleranzen genügt nicht.
 - Öffentliche Fassaden, Debugformat v4, Replayarchive und bestehende
   Persistenzdaten bleiben kompatibel.
+- Die aktionsbasierte Bet-Level-Korrektur gehört in 0.8.4, weil sie
+  Entscheidungen verändern kann; sie darf nicht in einer verhaltensneutralen
+  Modulverschiebung versteckt werden.
 
-## Public Readiness und Herkunftsnachweis
+## Licence clarity and release authenticity
 
-- Zentrale Bot- und Engine-Dateien erhalten maschinenlesbare
-  `SPDX-FileCopyrightText`- und `SPDX-License-Identifier`-Hinweise.
-- Zukünftige Release-Tags werden kryptografisch signiert und die lokale
-  Verifikation knapp dokumentiert; der veröffentlichte Tag `v0.7.7` wird
-  nicht nachträglich verändert.
-- Pro Release entsteht ein leichtgewichtiges Bot-Provenance-Manifest aus
-  exakten Dateihashes und normalisierten Token-/AST-Fingerprints.
-- Veröffentlichte Releases werden zusätzlich bei Software Heritage
-  archiviert und mit ihrem inhaltsbasierten SWHID dokumentiert.
-- Ein kurzer Monitoring- und Beweissicherungsleitfaden beschreibt den Umgang
-  mit charakteristischen öffentlichen Codefragmenten, verdächtigen
-  Repositories und AGPL-Compliance-Fällen.
-
-Diese Maßnahmen richten sich nicht gegen transparente Forks oder
-AGPL-konforme kommerzielle Nutzung. Es entstehen weder Telemetrie noch
-Phone-home-Logik, Obfuskation, absichtlicher Dead Code oder ein verstecktes
-Laufzeit-Wasserzeichen.
+This part of the former German plan is superseded. See the maintained
+[English scope](../../en/plans/refactoring-v0.8.3.md#licence-clarity-and-release-authenticity)
+for the narrower SPDX task and optional future release practices.

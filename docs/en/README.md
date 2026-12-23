@@ -30,11 +30,11 @@ originals are only preserved in the Git history.
   [product naming notes](concepts/product-naming.md). These are working
   foundations, not fully implemented specifications.
 - **Planning:** [refactoring scope](plans/refactoring-v0.8.3.md),
-  [session flexibility](plans/session-flexibility-v0.8.4.md),
+  [session flexibility](plans/session-flexibility-v0.8.7.md),
   [bankroll concept](plans/bankroll-v1.0.1.md) and the
   [historical architecture target state](plans/architecture-target-state.md).
-  The file names preserve the original version planning; the roadmap is
-  authoritative for current prioritisation. Completed milestones up to 0.8.1
+  The roadmap is authoritative for current prioritisation; historical reports
+  keep their original version references. Completed milestones up to 0.8.1
   are in the [roadmap archive](plans/roadmap-archive-through-0.8.1.md).
 - **Reviews and audits:** [offline core addendum](reviews/offline-core-review-2026-09-29.md),
   [perception limits](reviews/bot-perception-limit-audit-2026-09-30.md),

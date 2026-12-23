@@ -75,15 +75,16 @@ Ein skilliger Bot soll:
 - auf Gegenanpassungen des Nutzers reagieren,
 - nach Fehlannahmen wieder zur Grundlinie zurückkehren.
 
-### Street-übergreifende Handlinien (offen für 0.8.2)
+### Street-übergreifende Handlinien (0.8.2-Pilot; Ausbau für 0.8.4 geplant)
 
-Die bisherige Aktionshistorie bewahrt zwar sichtbare Aktionen und es gibt
-einzelne Turn-Barrel- und River-Bet-Fold-Regeln. Die Absicht der **gewählten**
-Flop-Aktion wird aber nicht allgemein im Handgedächtnis gehalten:
-`determineLineCommitment()` bildet den Plan bei jeder Entscheidung aus der
-aktuellen Hand-/Boardbewertung erneut. Dadurch kann ein Bluff seine
-Begründung verlieren oder eine aggressive Linie entstehen, die der Bot zuvor
-gar nicht begonnen hatte.
+Die Aktionshistorie bewahrt sichtbare Aktionen und es gibt einzelne
+Turn-Barrel- und River-Bet-Fold-Regeln. Der 0.8.2-Pilot hält eine tatsächlich
+gewählte Flop-Bluff- oder Semi-Bluff-Bet bis zum Turn-Review fest. Andere
+Absichten und die River-Fortsetzung bleiben jedoch nicht allgemein im
+Handgedächtnis: `determineLineCommitment()` kann einen Plan weiterhin aus der
+aktuellen Hand-/Boardbewertung neu bilden. Dadurch kann eine Linie ihre
+ursprüngliche Begründung verlieren oder eine aggressive Linie entstehen, die
+der Bot zuvor nicht begonnen hatte.
 
 Für die laufende Hand soll die gewählte Linie mit Ausgangsstreet, Absicht
 (Value, Protection, Semi-Bluff, Bluff oder Pot-Control) und begrenztem
@@ -107,7 +108,7 @@ prüfen Fortsetzung **und** begründeten Abbruch, Skill-Unterschiede,
 NLHE/PLO-Trennung und das Ausbleiben erzwungener Mehr-Street-Bluffs oder
 uncommitted Deep-Stack-Shoves.
 
-**Erster Implementierungsschnitt:** Eine tatsächlich gewählte, ungeöffnete
+**0.8.2-Implementierungsschnitt:** Eine tatsächlich gewählte, ungeöffnete
 Flop-Bet mit Intent `bluff` oder `semi-bluff` bleibt bis zur Turnentscheidung
 im Handgedächtnis. Ein enger Turn-Review nutzt die wahrgenommene Hand,
 öffentliche Gegenwehr und getrennte NLHE-/PLO-Bedingungen. Sein Ergebnis

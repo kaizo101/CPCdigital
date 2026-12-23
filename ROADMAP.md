@@ -83,8 +83,9 @@ Calibration raw values and earlier release reports are available under
 **Released on 4 October 2026.** The interim cut completed and verified the engine,
 perception, diagnostics and initial dynamics building blocks that have already
 been implemented. Since the scope freeze on 2 October 2026, no further bot
-features were added. The remaining dynamics and mental features are kept in an
-unscheduled post-0.8.2 backlog below; they are not retroactive release work.
+features were added. The remaining hand-line, opponent-read and mental
+features are planned separately for 0.8.4–0.8.6; they are not retroactive
+release work for 0.8.2.
 
 #### Completed foundation
 
@@ -176,72 +177,29 @@ the server is excluded from this.
   candidate passed on 4 October 2026. The device blocks ADB input injection,
   so automated installation/setup checks did not replace this.
 
-### Unscheduled post-0.8.2 bot dynamics backlog
-
-#### Functional scope
-
-- [ ] Observe and respond to button/cutoff steals and blind defence depending
-  on opponent, position, sample size and confidence; next, check
-  success/failure and counter-adjustment over multiple hands.
-- [ ] Street-to-street hand lines: remember the actual chosen intention for the
-  current hand (value, protection, semi-bluff, bluff, pot control) and at
-  turn/river, based on board, public opponent reaction and cost, either
-  continue, replan or abandon the line with a stated reason. Evaluate NLHE/PLO
-  separately; do not barrel automatically just because chips were already
-  invested. Add further multi-street tests and debug reasons for plan changes;
-  value/protection/pot control lines and river continuation are still open.
-- [ ] Clearly separate strategic adjustment from emotional overreaction; skill
-  governs detection, quality, regulation and recovery without smoothing
-  archetypes into solver bots.
-- [ ] Use publicly shown showdown cards only as evidence for future opponent
-  reads that is skill-, sample- and variant-dependent; low skill may ignore
-  them (see [Information flow audit](docs/en/reviews/opponent-reads-information-flow-audit-2026-09-30.md)).
-- [ ] Prepare `generalSkill` and deterministically correlated
-  `variantProficiency` as the basis for later variant families.
-- [ ] Actually use `params.mental` and connect bad beat, cooler, recognised
-  bluffs, successful bluffs and suckouts as weighted mental events.
-- [ ] Limit frustration, momentum, tilt and confidence and reliably return them
-  to the archetypal baseline with hysteresis/decay.
-
-The technical vision and order are detailed in
-[Bot dynamics, stake roster and player notes](docs/en/concepts/bot-dynamics-roster-and-notes.md).
-
-#### Future validation gate
-
-- [ ] Separate scenario, sequence and session tests for bet levels, repeated
-  steals, high-skill defence, low-skill overreaction and return to baseline;
-  marginal deep-stack escalations remain excluded.
-- [ ] In baseline mode, test archetypes without adaptive reads and mental events
-  against target corridors; document outliers with raw denominators and triage
-  by size, reproducibility and gameplay effect, not automatically as a release
-  error.
-- [ ] In adaptive mode, test targeted, bounded deltas rather than static
-  individual values.
-
 ---
 
 ### 0.8.3 — Refactoring & code quality
 
-**Goal:** Consolidate, clean up the codebase and finalise licence formalities
-before the major UI release.
+**Goal:** Complete the large structural refactor before adding more bot
+behaviour. Preserve decisions, public formats and persistence while splitting
+the engine, bot, session, simulation and UI orchestration modules.
 
 #### Refactoring
 
-- [ ] Split engine, bot scoring, session runner/export and simulation along
+- [x] Split engine, bot scoring, session runner/export and simulation along
   clear functional module boundaries; keep existing public façades and formats
   compatible.
-- [ ] Extract table, replay, export and overlay orchestration from large UI
+- [x] Extract table, replay, export and overlay orchestration from large UI
   components without introducing visible geometry changes before 0.9.
-- [ ] Extract only truly identical NLHE/PLO rule helpers into shared hand
+- [x] Extract only truly identical NLHE/PLO rule helpers into shared hand
   analysis helpers and remove obsolete bot files and duplicate helpers.
-- [ ] Derive bet level from the actual raise sequence rather than a sizing
-  limit to correctly distinguish large opens from small 3-bets.
-- [ ] Clean up build paths and developer tools: separate the dormant server
+- [x] Clean up build paths and developer tools: separate the dormant server
   package from v1 and introduce documented format and lint configuration.
 - [x] Make the full 24-combination calibration run observable: show per-cell
   progress and independent-seed confirmation status without changing seeds,
   metrics or report contents (completed early during 0.8.2 release preflight).
-- [ ] After module separation, document the bot data flow including information
+- [x] After module separation, document the bot data flow including information
   boundaries and the engine’s amount/state conventions for contributors.
 
 The intended file and interface boundaries are defined in the
@@ -249,28 +207,97 @@ The intended file and interface boundaries are defined in the
 
 #### Integration tests
 
-- [ ] Test engine and `LocalGameRunner` as a pipeline from blinds to showdown,
+- [x] Test engine and `LocalGameRunner` as a pipeline from blinds to showdown,
   including empty state, bust-to-end and quick restarts.
-- [ ] Split large bot tests according to the new module boundaries without
+- [x] Split large bot tests according to the new module boundaries without
   widening regressions or merely shifting them.
 - [ ] Secure each refactoring as a separate, behaviour-neutral commit: workspace
   tests, build and stake invariance all green; calibration snapshot identical
   (not just within tolerances).
+- [ ] Complete an end-to-end release check after the module cuts; no gameplay
+  tuning or behaviour-changing rule correction is bundled into this version.
 
-#### Licence clarity & provenance
+#### Licence clarity
 
-- [ ] Introduce SPDX notices for central bot/engine files and signed future
-  release tags with local verification.
-- [ ] Establish a lightweight provenance manifest, Software Heritage archiving
-  and a proportionate AGPL evidence preservation guide — without telemetry,
-  obfuscation or runtime watermarks.
+- [x] Add SPDX licence and copyright notices to clearly project-owned central
+  bot/engine files without replacing existing notices or labelling third-party
+  material as project-owned.
 
-Boundaries and exact artefacts are also in the
-[0.8.3 refactoring scope](docs/en/plans/refactoring-v0.8.3.md#public-readiness-and-provenance-proof).
+Signing and locally verifying future release tags is useful release hygiene,
+but not a 0.8.3 gate. Software Heritage archiving and recording an SWHID may
+follow a published release; neither is required per release. A custom bot
+fingerprint manifest and a general AGPL evidence-monitoring workflow are out
+of scope. No telemetry, obfuscation or runtime watermark is planned.
+
+The narrow scope is also recorded in the
+[0.8.3 refactoring plan](docs/en/plans/refactoring-v0.8.3.md#licence-clarity-and-release-authenticity).
 
 ---
 
-### 0.8.4 — Session flexibility
+### 0.8.4 — Hand-line consistency
+
+**Goal:** Extend the 0.8.2 flop-to-turn pilot into coherent decisions across
+the whole hand. This is a behaviour-changing release, separate from the 0.8.3
+refactor.
+
+- [ ] Derive `unopened`, open, 3-bet and 4-bet+ from actual raise history rather
+  than a 4-BB sizing limit; distinguish a large open from a small 3-bet.
+- [ ] Preserve the actual chosen value, protection and pot-control intentions
+  alongside bluff and semi-bluff lines, then review continuation, replanning
+  or abandonment on turn and river using public opponent action, board, price
+  and stack risk. Do not reward prior investment or force a barrel.
+- [ ] Apply NLHE and PLO continuation rules separately; PLO redraw and nuts
+  changes must not inherit NLHE assumptions. Record why a line changed in the
+  decision debug output.
+- [ ] Test large opens/small reraises, favourable and unfavourable runouts and
+  opponent check/call/raise sequences at relevant skill boundaries. Recheck
+  deep-shove invariants, affected calibration cells and focused gameplay hands.
+
+---
+
+### 0.8.5 — Session opponent reads
+
+**Goal:** Complete bounded strategic adaptation across hands without mixing it
+with emotional reactions.
+
+- [ ] Extend the initial button/cutoff anti-steal read with observed success,
+  failure and counter-adjustment. Keep opponent, position, sample size, skill
+  and playable-hand constraints explicit; avoid automatic 3-bets or shoves.
+- [ ] Use publicly shown showdown cards only for future, session-local reads
+  where skill and sample support the inference; low skill may ignore them.
+  Interpret the prior public action line and keep NLHE/PLO evidence separate
+  ([information-flow audit](docs/en/reviews/opponent-reads-information-flow-audit-2026-09-30.md)).
+- [ ] Test no hidden-card leakage, exact low-skill/no-sample boundaries,
+  repeated steals, high-skill defence and baseline versus adaptive behaviour.
+  Document bounded effects and calibration outliers with raw denominators.
+
+---
+
+### 0.8.6 — Mental dynamics
+
+**Goal:** Make existing mental parameters produce temporary, human-like
+deviations while preserving archetype and a reliable return to baseline.
+
+- [ ] Connect `params.mental` to weighted public or experienced events such as
+  bad beats, coolers, recognised bluffs, successful bluffs and suckouts.
+- [ ] Separate strategic adjustment from emotional overreaction. Skill affects
+  recognition, response quality, regulation and recovery; archetypes remain
+  distinct rather than becoming solver-like.
+- [ ] Bound frustration, momentum, tilt and confidence, and implement tested
+  hysteresis/decay back to each identity's baseline.
+- [ ] Test event → reaction → recovery sequences, low- and high-skill cases,
+  NLHE/PLO isolation and absence of uncommitted deep-stack escalations. Compare
+  baseline and adaptive runs; triage corridor shifts rather than treating every
+  small miss as a release failure.
+
+The target model and remaining design constraints for 0.8.4–0.8.6 are in
+[Bot dynamics, stake roster and player notes](docs/en/concepts/bot-dynamics-roster-and-notes.md).
+`generalSkill` and variant-family proficiency remain tied to later variants,
+not a prerequisite for these NLHE/PLO cuts.
+
+---
+
+### 0.8.7 — Session flexibility
 
 **Goal:** More control over sessions.
 
@@ -310,13 +337,13 @@ Boundaries and exact artefacts are also in the
   deterministic replay.
 
 The full functional scope is in the
-[0.8.4 scope document](docs/en/plans/session-flexibility-v0.8.4.md). Ongoing
+[0.8.7 scope document](docs/en/plans/session-flexibility-v0.8.7.md). Ongoing
 roster, repeat-play and variant rules remain centrally documented in
 [Bot dynamics, stake roster and player notes](docs/en/concepts/bot-dynamics-roster-and-notes.md).
 
 ---
 
-### 0.8.5 — Persistence & recovery
+### 0.8.8 — Persistence & recovery
 
 **Goal:** Load, migrate and recover local user data in a controlled way before
 v1, rather than silently discarding corrupted entries or unasked replacing them
@@ -336,7 +363,7 @@ with defaults.
 
 ---
 
-### 0.8.6 — UI foundation
+### 0.8.9 — UI foundation
 
 **Goal:** Prepare components, styles and tests for the major table refactor
 without introducing a second visible geometry before 0.9.0.
@@ -558,7 +585,9 @@ for future learning and variant modules.
 
 - [x] NLHE fully playable
 - [x] Omaha High fully playable
-- [x] 4 distinct bot archetypes with personality, skill, reads, mental state
+- [x] 4 distinct bot archetypes with personality, skill and initial reads
+- [ ] Bounded, skill-dependent mental dynamics with tested recovery to each
+  archetype's baseline (planned for 0.8.6)
 - [x] Full hand history and replay
 - [x] Decision records and explainable bot scores
 - [x] Session statistics (live VPIP/PFR, BB/100)
@@ -796,9 +825,9 @@ with a deeper explanation layer instead of just "right/wrong".
 
 ### Cross-variant bot competence
 
-- [ ] For each new variant family add its own `variantProficiency` and
-  `variantAffinity` without re-rolling identity, core personality and general
-  skill
+- [ ] When adding a new variant family, establish `generalSkill` and
+  deterministically correlated `variantProficiency` and `variantAffinity`
+  without re-rolling identity, core personality or existing skill
 - [ ] Translate archetypes into the strategic language of the variant instead
   of transferring NLHE action logic
 - [ ] Persist opponent reads and player notes with variant context; a rough
