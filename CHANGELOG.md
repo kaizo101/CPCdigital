@@ -8,7 +8,7 @@ exclusively in the [Roadmap](ROADMAP.md).
 
 ## [Unreleased]
 
-## [0.8.3]
+## [0.8.3] — 2026-12-23
 
 ### Changed
 

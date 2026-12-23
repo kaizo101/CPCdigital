@@ -8,8 +8,9 @@ browser demo has to be loaded online first.
 The focus is human-like casual poker rather than simulated solver perfection.
 Bots only receive information that a real player could know as well.
 
-The latest release is **v0.8.2**. `CPCdigital` is still the internal working
-title; the final product name is not required for this stabilisation cut.
+The latest release is
+**[v0.8.3](https://github.com/kaizo101/CPCdigital/releases/tag/v0.8.3)**.
+`CPCdigital` is still the internal working title for this stabilisation cut.
 
 ## Highlights
 

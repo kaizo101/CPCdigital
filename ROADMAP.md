@@ -2,7 +2,7 @@
 
 **Offline Poker App · Electron Desktop · Single-player against credible bots · future learning and training platform for poker variants**
 
-**As of:** 0.8.2 has been released. Later version numbers
+**As of:** 0.8.3 has been released. Later version numbers
 describe planning, not a release commitment.
 
 ---
@@ -179,7 +179,7 @@ the server is excluded from this.
 
 ---
 
-### 0.8.3 — Refactoring & code quality
+### 0.8.3 — Refactoring & code quality (released)
 
 **Goal:** Complete the large structural refactor before adding more bot
 behaviour. Preserve decisions, public formats and persistence while splitting
@@ -211,11 +211,19 @@ The intended file and interface boundaries are defined in the
   including empty state, bust-to-end and quick restarts.
 - [x] Split large bot tests according to the new module boundaries without
   widening regressions or merely shifting them.
-- [ ] Secure each refactoring as a separate, behaviour-neutral commit: workspace
+- [x] Secure each refactoring as a separate, behaviour-neutral commit: workspace
   tests, build and stake invariance all green; calibration snapshot identical
   (not just within tolerances).
-- [ ] Complete an end-to-end release check after the module cuts; no gameplay
+- [x] Complete an end-to-end release check after the module cuts; no gameplay
   tuning or behaviour-changing rule correction is bundled into this version.
+
+Released on 23 December 2026 from commit `0cbf0ad`. GitHub
+[CI](https://github.com/kaizo101/CPCdigital/actions/runs/51408582940) and
+[CodeQL](https://github.com/kaizo101/CPCdigital/actions/runs/51408583112)
+passed. The deployed [browser demo](https://kaizo101.github.io/CPCdigital/)
+was checked by starting a table and confirming the displayed v0.8.3 version.
+The [refactoring plan](docs/en/plans/refactoring-v0.8.3.md) records the
+manual Android device check.
 
 #### Licence clarity
 
