@@ -57,7 +57,9 @@ describe('session debug JSONL export', () => {
     expect(new Set(parsed.header.botIdentities.map(entry => entry.identity.id)).size).toBe(4)
     expect(parsed.end).toEqual({ recordType: 'end', handCount: 1, decisionCount: 0 })
     expect(text.trimEnd().split('\n')).toHaveLength(3)
-    const internalHands = (runner as unknown as { debugHands: Array<{ events: unknown[] }> }).debugHands
+    const internalHands = (runner as unknown as {
+      historyRecorder: { debugHands: Array<{ events: unknown[] }> }
+    }).historyRecorder.debugHands
     internalHands[0].events.length = 0
     expect(debugExport.hands[0].events).toHaveLength(3)
     expect('decisionSnapshots' in runner.state).toBe(false)

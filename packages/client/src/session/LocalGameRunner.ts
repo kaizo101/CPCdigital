@@ -24,7 +24,6 @@ import {
 import {
   createBotStateFromIdentity,
   decideBotDecision,
-  getOpponentStats,
   recordHandResult,
   resetHandMemory,
   updateMentalState,
@@ -32,12 +31,11 @@ import {
 import type { BotState, MentalEvent } from '../bot-tag'
 import { getPlayerActionLabel, type PlayerActionLabel } from '../action-display'
 import { createBotContext } from '../bot-context'
-import { planBotDecisionTiming, sampleTargetReactionMs, getBotTiming } from '../bot-timing'
 import { assessDecisionComplexity } from '../bot-decision-complexity'
 import type { DecisionComplexity } from '../bot-decision-complexity'
 import type { BotContext } from '../bot-context'
 import type { BotDecision } from '../bot-tag'
-import type { BotDebugDecision, BotDebugProfile } from '../bot-debug'
+import type { BotDebugDecision } from '../bot-debug'
 import { getRunoutRevealStages, getRunoutStageDelay } from '../community-runout'
 import { getBotArchetype } from '../bot-archetypes'
 import {
@@ -65,23 +63,21 @@ function identityArchetypeId(botState: BotState): BotArchetypeId {
 import type {
   CompactDecisionSnapshot,
   SessionDebugExportV4,
-  SessionDebugHandV4,
   SessionHistoryEvent,
 } from './session-debug-record'
 import {
-  SESSION_DEBUG_SCHEMA_VERSION_V4,
   compactBotDebugDecisionV4,
-  createSessionDebugEncodingV4,
 } from './session-debug-record'
 import type { DisplayCurrency } from '../utils/format'
 import {
   appendHandReplayToArchive,
-  buildReplayFromSession,
-  formatHandHistory,
   loadHandReplayArchive,
   MAX_ARCHIVED_HANDS,
 } from './hand-replay'
 import type { HandReplay } from './hand-replay'
+import { buildRunnerReplay, createBotDebugProfile, createRunnerDebugExport } from './runner-recording'
+import { RunnerHistoryRecorder } from './runner-history'
+import { RunnerBotTiming } from './runner-bot-timing'
 import { BotRebuyManager } from './bot-rebuy-manager'
 import type { RebuyRequestStatus } from './bot-rebuy-manager'
 import {
@@ -135,19 +131,16 @@ export class LocalGameRunner {
   private observedEventCountByBot = new Map<string, number>()
   private observedVpipPlayersByBot = new Map<string, Set<string>>()
   private listeners: Set<Listener> = new Set()
-  private botTimer: ReturnType<typeof setTimeout> | null = null
+  private botTiming = new RunnerBotTiming()
   private autoStartTimer: ReturnType<typeof setTimeout> | null = null
   private runoutTimer: ReturnType<typeof setTimeout> | null = null
   private _lastResults: HandResult[] | null = null
   private playerActionLabels: Record<string, PlayerActionLabel> = {}
   private showdownCards: Record<string, Card[]> = {}
-  private sessionHistory: SessionHistoryEvent[] = []
+  private historyRecorder = new RunnerHistoryRecorder()
   private sessionStats: SessionStatsData = createSessionStats('texas-holdem', 20)
-  private sessionDecisionSnapshots: CompactDecisionSnapshot[] = []
   private botDebugDecisions: BotDebugDecision[] = []
   private currentHandBotDebugDecisions: BotDebugDecision[] = []
-  private debugHands: SessionDebugHandV4[] = []
-  private previousSnapshotActionCountPerHand = new Map<number, number>()
   private nextBotDebugSequence = 1
   private rebuyManager: BotRebuyManager = new BotRebuyManager(
     null, [], new Set(), new Map(), new Map(), new Map(), new Map(), new Map(), new Map(), 0, true,
@@ -162,8 +155,6 @@ export class LocalGameRunner {
   private visibleCommunityCardCount: number | null = null
   private currentHandNumber = 0
   private processedHandEndNumber = 0
-  private capturedHandEventCount = 0
-  private capturedDecisionSnapshotCount = 0
   private botRandom: RandomSource = Math.random
   private identityRandom: RandomSource = Math.random
   private timingRandom: RandomSource = Math.random
@@ -184,7 +175,7 @@ export class LocalGameRunner {
         playerAvatarKeys: {},
         playerActionLabels: {},
         showdownCards: {},
-        sessionHistory: [...this.sessionHistory],
+        sessionHistory: [...this.historyRecorder.sessionHistory],
         pendingRebuyPlayerIds: [...this.rebuyManager.pendingRebuyPlayerIds],
         handReplays: [...this.handReplays],
         archivedHandReplays: [...this.archivedHandReplays],
@@ -209,7 +200,7 @@ export class LocalGameRunner {
       ),
       playerActionLabels: { ...this.playerActionLabels },
       showdownCards: { ...this.showdownCards },
-      sessionHistory: [...this.sessionHistory],
+      sessionHistory: [...this.historyRecorder.sessionHistory],
       pendingRebuyPlayerIds: [...this.rebuyManager.pendingRebuyPlayerIds],
       handReplays: [...this.handReplays],
       archivedHandReplays: [...this.archivedHandReplays],
@@ -224,7 +215,7 @@ export class LocalGameRunner {
 
   /** Private debug/analysis data; deliberately excluded from public UI state. */
   getPrivateDecisionSnapshots(): readonly CompactDecisionSnapshot[] {
-    return [...this.sessionDecisionSnapshots]
+    return [...this.historyRecorder.decisionSnapshots]
   }
 
   /** Private local-only bot analysis; never included in public game state. */
@@ -237,57 +228,24 @@ export class LocalGameRunner {
   }
 
   createSessionDebugRecord(appVersion: string, displayCurrency: DisplayCurrency): SessionDebugExportV4 {
-    if (!this.sessionOptions || !this.sessionStartedAt) {
-      throw new Error('Cannot export a debug record before a session has started')
-    }
-    const exportedAt = new Date().toISOString()
-    const hands = this.debugHands.map(hand => ({
-      ...hand,
-      events: [...hand.events],
-      botDecisions: [...hand.botDecisions],
-    }))
-
-    const header: SessionDebugExportV4['header'] = {
-      recordType: 'session',
-      schema: 'cpcdigital.session-debug',
-      schemaVersion: SESSION_DEBUG_SCHEMA_VERSION_V4,
-      app: { name: 'CPCdigital', version: appVersion },
-      exportedAt,
-      session: {
-        id: this.sessionId ?? undefined,
-        startedAt: this.sessionStartedAt,
-        timeZone: this.sessionTimeZone ?? undefined,
-        utcOffsetMinutes: this.sessionUtcOffsetMinutes ?? undefined,
-        currentHandNumber: this.currentHandNumber,
-        displayCurrency,
-        config: { ...this.sessionOptions },
-        players: this.players.map(player => ({ ...player })),
-        currentGameState: this.game ? this.game.getPublicState() : null,
-        lastResults: this._lastResults?.map(result => ({ ...result })) ?? null,
-        pendingRebuyPlayerIds: [...this.rebuyManager.pendingRebuyPlayerIds],
-      },
-      botProfiles: [...this.botStates.entries()].map(([playerId, botState]) => ({
-        playerId,
-        profile: createBotDebugProfile(botState),
-      })),
-      botIdentities: [...this.botIdentities.entries()].map(([playerId, identity]) => ({
-        playerId,
-        identity: {
-          ...identity,
-          rebuysRemaining: (identity.rebuyPolicy?.maxRebuys ?? 0) - (this.rebuyManager.rebuysUsed.get(playerId) ?? 0),
-        },
-      })),
-      encoding: createSessionDebugEncodingV4(),
-    }
-    return {
-      header,
-      hands,
-      end: {
-        recordType: 'end',
-        handCount: hands.length,
-        decisionCount: hands.reduce((sum, hand) => sum + hand.botDecisions.length, 0),
-      },
-    }
+    return createRunnerDebugExport({
+      appVersion,
+      displayCurrency,
+      sessionOptions: this.sessionOptions,
+      sessionStartedAt: this.sessionStartedAt,
+      sessionId: this.sessionId,
+      sessionTimeZone: this.sessionTimeZone,
+      sessionUtcOffsetMinutes: this.sessionUtcOffsetMinutes,
+      currentHandNumber: this.currentHandNumber,
+      players: this.players,
+      game: this.game,
+      lastResults: this._lastResults,
+      pendingRebuyPlayerIds: this.rebuyManager.pendingRebuyPlayerIds,
+      botStates: this.botStates,
+      botIdentities: this.botIdentities,
+      rebuysUsed: this.rebuyManager.rebuysUsed,
+      hands: this.historyRecorder.debugHands,
+    })
   }
 
   private notify(): void {
@@ -354,12 +312,9 @@ export class LocalGameRunner {
     this.observedEventCountByBot.clear()
     this.observedVpipPlayersByBot.clear()
     this.playerActionLabels = {}
-    this.sessionHistory = []
-    this.sessionDecisionSnapshots = []
+    this.historyRecorder.resetSession()
     this.botDebugDecisions = []
     this.currentHandBotDebugDecisions = []
-    this.debugHands = []
-    this.previousSnapshotActionCountPerHand.clear()
     this.nextBotDebugSequence = 1
     this.handReplays = []
     this.archivedHandReplays = persistLocalHistory
@@ -371,8 +326,6 @@ export class LocalGameRunner {
     this.visibleCommunityCardCount = null
     this.currentHandNumber = 0
     this.processedHandEndNumber = 0
-    this.capturedHandEventCount = 0
-    this.capturedDecisionSnapshotCount = 0
     this.sessionOptions = { ...options }
     const sessionTimestamp = captureTimestamp()
     this.sessionStartedAt = sessionTimestamp.iso
@@ -521,24 +474,18 @@ export class LocalGameRunner {
     }
 
     this.currentHandNumber++
-    this.capturedHandEventCount = 0
-    this.capturedDecisionSnapshotCount = 0
-    this.sessionDecisionSnapshots = []
-    this.previousSnapshotActionCountPerHand.clear()
+    this.historyRecorder.prepareHand()
     this.currentHandBotDebugDecisions = []
     this.currentHandStartedAt = captureTimestamp()
     this.game.startHand()
-    this.debugHands.push({
-      recordType: 'hand',
-      handNumber: this.currentHandNumber,
-      privateCards: Object.fromEntries(
+    this.historyRecorder.startHand(
+      this.currentHandNumber,
+      Object.fromEntries(
         this.players
           .filter(player => player.chips > 0 && !player.isSittingOut)
           .map(player => [player.id, [...(this.game?.getPlayerView(player.id).ownCards ?? [])]]),
       ),
-      events: [],
-      botDecisions: [],
-    })
+    )
     this.captureSessionHistory()
     this.notify()
     this.scheduleBotAction()
@@ -558,15 +505,14 @@ export class LocalGameRunner {
   }
 
   private scheduleBotAction(): void {
-    if (this.botTimer) clearTimeout(this.botTimer)
-    this.botTimer = null
+    this.botTiming.cancelPending()
 
     if (!this.game) return
     const gs = this.game.getPublicState()
     if (gs.phase === 'waiting' || gs.phase === 'showdown') return
     if (!gs.currentPlayerId || !this.botIds.has(gs.currentPlayerId)) return
 
-    const decisionStartedAt = monotonicNow()
+    const decisionStartedAt = this.botTiming.now()
     const botView = this.game.getPlayerView(gs.currentPlayerId)
     const currentGs = botView.state
     if (currentGs.currentPlayerId !== gs.currentPlayerId) return
@@ -590,6 +536,8 @@ export class LocalGameRunner {
     } catch (err) {
       console.error('[LocalGameRunner] bot decision failed:', (err as Error).message)
       this.game.forceFold(botId)
+      this.captureSessionHistory()
+      this.captureDecisionSnapshots()
       this.syncChips()
       this.notify()
       this.scheduleBotAction()
@@ -597,9 +545,12 @@ export class LocalGameRunner {
       return
     }
 
-    const timingPolicy = getBotTiming(botContext.publicState.variantId)
-    const targetReactionMs = sampleTargetReactionMs(this.timingRandom, complexity, timingPolicy)
-    const timing = planBotDecisionTiming(targetReactionMs, monotonicNow() - decisionStartedAt)
+    const timing = this.botTiming.plan(
+      this.timingRandom,
+      complexity,
+      botContext.publicState.variantId,
+      decisionStartedAt,
+    )
     const debugDecision: BotDebugDecision = {
       sequence: this.nextBotDebugSequence++,
       handNumber: this.currentHandNumber,
@@ -615,9 +566,9 @@ export class LocalGameRunner {
     }
     retainRecentBotDebugDecision(this.botDebugDecisions, debugDecision)
     this.currentHandBotDebugDecisions.push(debugDecision)
-    this.debugHands.at(-1)?.botDecisions.push(compactBotDebugDecisionV4(debugDecision))
+    this.historyRecorder.recordBotDecision(compactBotDebugDecisionV4(debugDecision))
     this.notify()
-    this.botTimer = setTimeout(() => {
+    this.botTiming.schedule(timing.remainingDelayMs, () => {
       if (!this.game) return
       if (this.game.getPublicState().currentPlayerId !== botId) return
       try {
@@ -629,12 +580,14 @@ export class LocalGameRunner {
       } catch (err) {
         console.error('[LocalGameRunner] bot action failed:', (err as Error).message)
         this.game.forceFold(botId)
+        this.captureSessionHistory()
+        this.captureDecisionSnapshots()
         this.syncChips()
         this.notify()
         this.scheduleBotAction()
         this.checkHandEnd()
       }
-    }, timing.remainingDelayMs)
+    })
   }
 
   private applyAction(playerId: string, action: PlayerAction): void {
@@ -814,57 +767,13 @@ export class LocalGameRunner {
     if (!this.game || this.currentHandNumber <= 0) return
     // Only capture once per hand
     if (this.handReplays.length > 0 && this.handReplays[this.handReplays.length - 1]?.handNumber === this.currentHandNumber) return
-    const handEvents = this.game.getPublicHandHistory()
-    const holeCards: Record<string, Card[]> = {}
-    const revealed = this.game.getRevealedCards()
-    for (const id of Object.keys(revealed)) {
-      holeCards[id] = revealed[id]
-    }
-    // Include hero cards
-    const heroView = this.game.getPlayerView(this.heroId)
-    if (heroView.ownCards) {
-      holeCards[this.heroId] = heroView.ownCards
-    }
-    // Include bot hole cards from debug decisions
-    for (const d of this.currentHandBotDebugDecisions) {
-      if (d.context.ownCards) {
-        holeCards[d.playerId] = d.context.ownCards
-      }
-    }
-
-    const botInfos = this.currentHandBotDebugDecisions
-      .map(d => ({
-        playerId: d.playerId,
-        playerName: d.playerName,
-        sequence: d.sequence,
-        phase: d.context.publicState.phase,
-        archetype: d.profile.archetype,
-        skill: d.profile.skill.level,
-        action: formatDecisionAction(d.decision.action),
-        handCategory: d.evaluation.handAssessment.category,
-        handProfile: formatHandProfile(d),
-        chosenCandidateId: d.decision.chosenCandidateId,
-        scores: d.decision.allActions.map(a => ({
-          candidateId: a.candidateId,
-          action: formatDecisionAction(a.action),
-          utility: a.utility,
-        })),
-        topContributions: (d.decision.allActions.find(a => (
-          a.candidateId === d.decision.chosenCandidateId
-        ))?.contributions ?? [])
-          .sort((a, b) => Math.abs(b.value) - Math.abs(a.value))
-          .slice(0, 5)
-          .map(c => `${c.label}: ${formatSignedDiagnostic(c.value)}`),
-      }))
-
-    const replay = buildReplayFromSession(
-      this.currentHandNumber,
-      handEvents.map(e => ({ event: e })),
-      holeCards,
-      this.game.getLastHandResults(),
-      this.playerNames,
-      botInfos,
-      {
+    const replay = buildRunnerReplay({
+      game: this.game,
+      heroId: this.heroId,
+      handNumber: this.currentHandNumber,
+      botDecisions: this.currentHandBotDebugDecisions,
+      playerNames: this.playerNames,
+      metadata: {
         sessionId: this.sessionId ?? undefined,
         sessionStartedAt: this.sessionStartedAt ?? undefined,
         sessionTimeZone: this.sessionTimeZone ?? undefined,
@@ -873,7 +782,7 @@ export class LocalGameRunner {
         timeZone: this.currentHandStartedAt?.timeZone,
         utcOffsetMinutes: this.currentHandStartedAt?.utcOffsetMinutes,
       },
-    )
+    })
     if (replay) {
       this.handReplays.push(replay)
       this.archivedHandReplays = this.persistLocalHistory
@@ -884,43 +793,11 @@ export class LocalGameRunner {
   }
 
   private captureSessionHistory(): void {
-    if (!this.game || this.currentHandNumber === 0) return
-    const handEvents = this.game.getPublicHandHistory()
-    for (const event of handEvents.slice(this.capturedHandEventCount)) {
-      this.sessionHistory.push({ handNumber: this.currentHandNumber, event })
-      this.debugHands.at(-1)?.events.push(event)
-    }
-    this.capturedHandEventCount = handEvents.length
+    this.historyRecorder.captureSessionHistory(this.game, this.currentHandNumber)
   }
 
   private captureDecisionSnapshots(): void {
-    if (!this.game || this.currentHandNumber === 0) return
-    const snapshots = this.game.getPrivateDecisionSnapshots()
-    const handNumber = this.currentHandNumber
-    let previousCount = this.previousSnapshotActionCountPerHand.get(handNumber) ?? 0
-
-    for (const snapshot of snapshots.slice(this.capturedDecisionSnapshotCount)) {
-      const currentActionHistoryLength = snapshot.actionHistory.length
-      const newEvents = snapshot.actionHistory.slice(previousCount)
-
-      this.sessionDecisionSnapshots.push({
-        decisionIndex: snapshot.decisionIndex,
-        handNumber,
-        playerId: snapshot.playerId,
-        visibleState: snapshot.visibleState,
-        ownCards: snapshot.ownCards,
-        bettingContext: snapshot.bettingContext,
-        position: snapshot.position,
-        newActionHistoryEvents: newEvents,
-        chosenAction: snapshot.chosenAction,
-        source: snapshot.source,
-      })
-
-      previousCount = currentActionHistoryLength
-    }
-
-    this.previousSnapshotActionCountPerHand.set(handNumber, previousCount)
-    this.capturedDecisionSnapshotCount = snapshots.length
+    this.historyRecorder.captureDecisionSnapshots(this.game, this.currentHandNumber)
   }
 
   requestRebuy(playerId: string): RebuyRequestStatus {
@@ -933,30 +810,24 @@ export class LocalGameRunner {
   }
 
   cleanup(): void {
-    if (this.botTimer) clearTimeout(this.botTimer)
+    this.botTiming.cancelPending()
     if (this.autoStartTimer) clearTimeout(this.autoStartTimer)
     if (this.runoutTimer) clearTimeout(this.runoutTimer)
-    this.botTimer = null
     this.autoStartTimer = null
     this.runoutTimer = null
     this.game = null
     this.rebuyManager.setGame(null)
     this._lastResults = null
     this.showdownCards = {}
-    this.sessionHistory = []
-    this.sessionDecisionSnapshots = []
+    this.historyRecorder.resetSession()
     this.botDebugDecisions = []
     this.currentHandBotDebugDecisions = []
-    this.debugHands = []
-    this.previousSnapshotActionCountPerHand.clear()
     this.nextBotDebugSequence = 1
     this.rebuyManager.reset()
     this.runoutStartCardCount = null
     this.visibleCommunityCardCount = null
     this.currentHandNumber = 0
     this.processedHandEndNumber = 0
-    this.capturedHandEventCount = 0
-    this.capturedDecisionSnapshotCount = 0
     this.botStates.clear()
     this.botIdentities.clear()
     this.botHabits.clear()
@@ -1012,75 +883,4 @@ export function detectMentalEventFromHand(
   return potBb > 20
     ? { type: 'lost-big-pot', potBb, opponentId }
     : { type: 'lost-small-pot', potBb, opponentId }
-}
-
-function createBotDebugProfile(botState: BotState): BotDebugProfile {
-  return {
-    archetype: botState.personality.archetype.name,
-    personality: {
-      preflopLooseness: botState.personality.preflopLooseness,
-      aggression: botState.personality.aggression,
-      bluffFrequency: botState.personality.bluffFrequency,
-      riskTolerance: botState.personality.riskTolerance,
-      patience: botState.personality.patience,
-    },
-    skill: { ...botState.skill },
-    mentalState: {
-      tilt: botState.mentalState.tilt,
-      confidence: botState.mentalState.confidence,
-      patience: botState.mentalState.patience,
-      momentum: botState.mentalState.momentum,
-    },
-    memory: {
-      handsPlayed: botState.memory.handsPlayed,
-      handsWon: botState.memory.handsWon,
-      raisedPreflop: botState.memory.hand.raisedPreflop,
-      lastAction: botState.memory.hand.lastAction,
-      betFoldStreet: botState.memory.hand.betFoldStreet,
-    },
-    reads: [...botState.reads.opponents.values()].map(read => ({
-      playerId: read.playerId,
-      handsSampled: read.handsSampled,
-      ...getOpponentStats(read),
-    })),
-  }
-}
-
-function monotonicNow(): number {
-  return globalThis.performance?.now() ?? Date.now()
-}
-
-function formatDecisionAction(action: PlayerAction): string {
-  return action.type === 'raise' ? `raise ${action.amount.toFixed(2)}` : action.type
-}
-
-function formatSignedDiagnostic(value: number): string {
-  const rounded = Number(value.toFixed(1))
-  return `${rounded > 0 ? '+' : ''}${rounded}`
-}
-
-function formatHandProfile(debug: BotDebugDecision): string {
-  const hand = debug.decision.perceivedHandAssessment
-  const chosen = debug.decision.allActions.find(candidate => (
-    candidate.candidateId === debug.decision.chosenCandidateId
-  ))
-  const nlhe = hand as typeof hand & {
-    pairType?: string
-    kickerStrength?: string
-  }
-  const drawNames: Record<string, string> = {
-    'open-ended-straight-draw': 'OESD',
-    gutshot: 'Gutshot',
-    'nut-flush-draw': 'Nut Flush Draw',
-    'flush-draw': 'Flush Draw',
-    'combo-draw': 'Combo Draw',
-  }
-  const parts: string[] = [hand.category]
-  if (hand.madeHandProfile?.name) parts.push(hand.madeHandProfile.name)
-  if (nlhe.pairType) parts.push(`${nlhe.pairType} pair`)
-  if (nlhe.kickerStrength) parts.push(`${nlhe.kickerStrength} kicker`)
-  for (const draw of hand.drawTypes) parts.push(drawNames[draw] ?? draw)
-  if (hand.cleanOuts > 0) parts.push(`${hand.cleanOuts} outs`)
-  if (chosen?.intent) parts.push(chosen.intent)
-  return parts.join(' · ')
 }
