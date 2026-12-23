@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process'
 import {
   CALIBRATION_SNAPSHOT_MARKER,
   compareCalibrationSnapshots,
+  exactCalibrationDifferences,
   type CalibrationRegressionFinding,
   type CalibrationRegressionSnapshot,
 } from '../packages/client/src/calibration-regression'
@@ -15,6 +16,7 @@ const BASELINE_PATH = join(
   'v0.8.2-foundation-300-hand.json',
 )
 const UPDATE_BASELINE = process.argv.includes('--update')
+const STRICT = process.argv.includes('--strict')
 
 function runVariant(variant: 'texas-holdem' | 'omaha-high'): CalibrationRegressionSnapshot {
   const result = spawnSync(process.execPath, [
@@ -29,16 +31,23 @@ function runVariant(variant: 'texas-holdem' | 'omaha-high'): CalibrationRegressi
       ...process.env,
       CALIB_VARIANT: variant,
       CALIB_HANDS: String(HANDS_PER_FORMAT),
+      CALIB_SEED_SALT: '',
+      CALIB_BIG_BLIND: '20',
+      CALIB_SMALL_BLIND: '10',
+      CALIB_STARTING_CHIPS: '2000',
+      CALIB_PROFILE: '',
+      CALIB_FORMAT: '',
       CALIB_JSON: '1',
       CALIB_DETAIL: '0',
       CALIB_TRACE: '0',
+      CALIB_ACTION_TRACE: '0',
     },
   })
 
-  if (result.status !== 0) {
+  if (result.error || result.status !== 0) {
     process.stdout.write(result.stdout)
     process.stderr.write(result.stderr)
-    throw new Error(`${variant} calibration process exited with status ${result.status}`)
+    throw new Error(`${variant} calibration process failed: ${result.error?.message ?? `exit status ${result.status}`}`)
   }
 
   const snapshotLine = result.stdout
@@ -101,6 +110,13 @@ if (UPDATE_BASELINE) {
 }
 
 const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8')) as CalibrationRegressionSnapshot
+if (STRICT) {
+  const differences = exactCalibrationDifferences(baseline, current)
+  for (const difference of differences) console.error(`ERROR ${difference}`)
+  console.log(`Exact calibration regression: ${current.entries.length} combinations, ${differences.length} reported differences.`)
+  if (differences.length > 0) process.exitCode = 1
+  process.exit()
+}
 const result = compareCalibrationSnapshots(baseline, current)
 for (const warning of result.warnings) printFinding(warning)
 for (const error of result.errors) printFinding(error)

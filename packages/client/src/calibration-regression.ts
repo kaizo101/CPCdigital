@@ -1,4 +1,5 @@
 export const CALIBRATION_SNAPSHOT_MARKER = 'CALIBRATION_SNAPSHOT_JSON:'
+export const CALIBRATION_ACTION_TRACE_MARKER = 'CALIBRATION_ACTION_TRACE_JSON:'
 
 export const CALIBRATION_PERCENTAGE_METRICS = [
   'vpip',
@@ -66,6 +67,45 @@ export const DEFAULT_CALIBRATION_REGRESSION_THRESHOLDS: CalibrationRegressionThr
   percentageFailure: 5,
   aggressionFactorWarning: 0.2,
   aggressionFactorFailure: 0.5,
+}
+
+/** Exact, key-order-independent comparison for behaviour-neutral refactors. */
+export function exactCalibrationDifferences(
+  baseline: unknown,
+  current: unknown,
+  limit = 20,
+): string[] {
+  const differences: string[] = []
+
+  function visit(expected: unknown, actual: unknown, path: string): void {
+    if (differences.length >= limit || Object.is(expected, actual)) return
+    if (Array.isArray(expected) && Array.isArray(actual)) {
+      if (expected.length !== actual.length) {
+        differences.push(`${path}.length: ${expected.length} -> ${actual.length}`)
+      }
+      for (let index = 0; index < Math.min(expected.length, actual.length); index++) {
+        visit(expected[index], actual[index], `${path}[${index}]`)
+      }
+      return
+    }
+    if (expected && actual && typeof expected === 'object' && typeof actual === 'object') {
+      const before = expected as Record<string, unknown>
+      const after = actual as Record<string, unknown>
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        if (!(key in before) || !(key in after)) {
+          differences.push(`${path}.${key}: ${key in before ? 'removed' : 'added'}`)
+        } else {
+          visit(before[key], after[key], `${path}.${key}`)
+        }
+        if (differences.length >= limit) return
+      }
+      return
+    }
+    differences.push(`${path}: ${JSON.stringify(expected)} -> ${JSON.stringify(actual)}`)
+  }
+
+  visit(baseline, current, 'snapshot')
+  return differences
 }
 
 function entryKey(entry: CalibrationRegressionEntry): string {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   compareCalibrationSnapshots,
+  exactCalibrationDifferences,
   type CalibrationRegressionEntry,
   type CalibrationRegressionSnapshot,
 } from './calibration-regression'
@@ -96,5 +97,28 @@ describe('compareCalibrationSnapshots', () => {
     const result = compareCalibrationSnapshots(snapshot(entry()), snapshot(currentEntry))
 
     expect(result.errors.filter(value => value.metric === 'entry')).toHaveLength(2)
+  })
+})
+
+describe('exactCalibrationDifferences', () => {
+  it('ignores object key order but detects changes below the ordinary drift threshold', () => {
+    const baseline = snapshot(entry())
+    const current = snapshot(entry({ metrics: { ...entry().metrics, vpip: 25.01 } }))
+
+    expect(exactCalibrationDifferences(baseline, { ...baseline, entries: [...baseline.entries] })).toEqual([])
+    expect(compareCalibrationSnapshots(baseline, current).errors).toEqual([])
+    expect(exactCalibrationDifferences(baseline, current)).toEqual([
+      'snapshot.entries[0].metrics.vpip: 25 -> 25.01',
+    ])
+  })
+
+  it('detects changes in extra observation counts and missing entries', () => {
+    const baseline = { ...snapshot(entry()), observations: { calls: 10 } }
+    const current = { ...baseline, observations: { calls: 11 }, entries: [] }
+
+    expect(exactCalibrationDifferences(baseline, current)).toEqual([
+      'snapshot.entries.length: 1 -> 0',
+      'snapshot.observations.calls: 10 -> 11',
+    ])
   })
 })

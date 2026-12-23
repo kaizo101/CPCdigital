@@ -34,13 +34,19 @@ jobs:
       - name: Run tests
         run: npm test
 
-      - name: Run calibration regression
-        run: npm run test:calibration
+      - name: Check scoped formatting and client types
+        run: npm run lint
+
+      - name: Verify behaviour-neutral calibration snapshot
+        run: npm run test:refactor:calibration
+
+      - name: Verify per-hand action traces
+        run: npm run test:refactor:actions
 
       - name: Verify stake invariance
         run: npm run test:stakes
 
-      - name: Build all workspaces
+      - name: Build offline app workspaces
         run: npm run build
 
       - name: Run responsive browser smoke tests
