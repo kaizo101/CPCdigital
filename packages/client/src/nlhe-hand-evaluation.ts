@@ -10,6 +10,7 @@ import type {
 } from './bot-variant-evaluation'
 import { getNlheScores } from './bot-category-scores'
 import { cardsToHandPattern, getStartingHandPercentile, getPreflopSituation } from './preflop-ranges'
+import { cardRankValue } from './bot-hand-shared'
 
 export interface NlheHandAssessment extends VariantHandAssessment {
   pairType?: 'top' | 'middle' | 'bottom' | 'over' | 'under' | 'pocket'
@@ -835,11 +836,7 @@ function findStraightDraw(ranks: number[]): 'open-ended' | 'gutshot' | null {
 
 // Helper: convert rank to value
 function rankValue(rank: string): number {
-  const values: Record<string, number> = {
-    '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8, '9': 9,
-    'T': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14
-  }
-  return values[rank] ?? 0
+  return cardRankValue(rank)
 }
 
 // Fix #19: Board texture is more detailed

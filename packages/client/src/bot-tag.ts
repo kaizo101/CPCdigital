@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Lukas Schäfer
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { PlayerAction, PublicGameState } from '@cpc/shared'
 import { updateMentalState } from './bot-mental'
 import { createBotState, createBotStateFromIdentity } from './bot-state'

@@ -1,3 +1,6 @@
+// SPDX-FileCopyrightText: 2026 Lukas Schäfer
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type { PlayerAction } from '@cpc/shared'
 import { applyPersonalityModifiers } from './bot-action-modifiers'
 import { scoreActions } from './bot-action-scoring'

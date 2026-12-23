@@ -5,6 +5,7 @@ import { getPloScores, type PloStreet } from './bot-category-scores'
 import { createDeck, evaluateOmahaHand } from '@cpc/poker-engine'
 import { resolveTableFormat } from './bot-table-format'
 import { analyzePloPreflopFeatures } from './plo-preflop-features'
+import { cardRankValue } from './bot-hand-shared'
 
 export const omahaVariantEvaluator: VariantEvaluator = {
   variantId: 'omaha-high',
@@ -1002,9 +1003,5 @@ function calculatePreflopPairScore(rankCounts: Map<number, number>): number {
 }
 
 function rankValue(card: Card): number {
-  const map: Record<string, number> = {
-    '2': 2, '3': 3, '4': 4, '5': 5, '6': 6, '7': 7, '8': 8,
-    '9': 9, 'T': 10, 'J': 11, 'Q': 12, 'K': 13, 'A': 14,
-  }
-  return map[card.rank] ?? 0
+  return cardRankValue(card.rank)
 }
