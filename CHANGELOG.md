@@ -8,8 +8,13 @@ exclusively in the [Roadmap](ROADMAP.md).
 
 ## [Unreleased]
 
+## [0.8.3]
+
 ### Changed
 
+- **Dependencies:** Updated Capacitor Android, Core and CLI together to
+  8.7.2 and refreshed compatible dependencies to pass the configured npm
+  audit thresholds.
 - **0.8.3 refactor baseline:** CI now requires an exact match to the 300-hand
   calibration snapshot and a per-hand event-history fingerprint for 20 seeded
   hands in each of the 24 bot combinations. The ordinary tolerance-based
