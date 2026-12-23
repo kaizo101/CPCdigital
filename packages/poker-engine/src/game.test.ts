@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { PokerGame } from './game'
+import { dealerIndexInHand, resolveInitialDealerIndex } from './table-players'
 import type { Card, Player } from '@cpc/shared'
 
 const config = { bigBlind: 20, smallBlind: 10 }
@@ -925,21 +926,21 @@ describe('regressions', () => {
     const game = new PokerGame(makePlayers(3), config)
     const internal = game as any
     internal.state.dealerIndex = -1
-    const result = internal.dealerIdxInHand(internal.getInHandPlayers())
+    const result = dealerIndexInHand(internal.state, internal.getInHandPlayers())
     expect(result).toBe(0)
   })
 
   it('dealerIdxInHand returns 0 when dealer is absent from in-hand array', () => {
     const game = new PokerGame(makePlayers(3), config)
     const internal = game as any
-    const result = internal.dealerIdxInHand([])
+    const result = dealerIndexInHand(internal.state, [])
     expect(result).toBe(0)
   })
 
   it('resolveInitialDealerIndex falls back to preferredIndex when no eligible player', () => {
     const game = new PokerGame(makePlayers(3), config)
     const internal = game as any
-    const result = internal.resolveInitialDealerIndex([], 1)
+    const result = resolveInitialDealerIndex(internal.state, [], 1)
     expect(result).toBe(1)
   })
 })

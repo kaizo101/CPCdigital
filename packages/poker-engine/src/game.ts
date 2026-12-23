@@ -1,5 +1,7 @@
+// SPDX-FileCopyrightText: 2026 Lukas Schäfer
+// SPDX-License-Identifier: AGPL-3.0-only
+
 import type {
-  BettingContext,
   ActiveGamePhase,
   Card,
   DecisionActionHistoryEvent,
@@ -13,7 +15,22 @@ import type {
   PublicGameState,
 } from '@cpc/shared'
 import { createDeck, dealCards, shuffleDeck } from './deck'
-import { describeWinningHand, findWinnerIndices } from './hand-evaluator'
+import { resolveShowdownAwards } from './showdown'
+import {
+  blindPositions,
+  buildBettingContext,
+  hasRaiseRights,
+  openingActionQueue,
+  postflopActionQueue,
+  reopenActionQueue,
+} from './betting-round'
+import {
+  advanceDealerIndex,
+  dealerIndexInHand,
+  removeWaitingPlayer,
+  resolveInitialDealerIndex,
+  upsertWaitingPlayer,
+} from './table-players'
 import { createSeededRandom, secureRandom, type RandomSeed, type RandomSource } from './random'
 import { calculateSidePots } from './side-pot'
 import {
@@ -253,46 +270,16 @@ export class PokerGame {
     if (this.state.players.some(existing => existing.id !== player.id && existing.seatIndex === player.seatIndex)) {
       throw new Error('Seat index must be unique')
     }
-    const dealerId = this.state.players[this.state.dealerIndex]?.id
-    const initialDealerId = this.initialDealerIndex == null
-      ? null
-      : this.state.players[this.initialDealerIndex]?.id
-    const exists = this.state.players.some(p => p.id === player.id)
-    const players = (exists
-      ? this.state.players.map(p => p.id === player.id ? { ...player, status: 'waiting' as const, roundBet: 0 } : p)
-      : [...this.state.players, { ...player, status: 'waiting' as const, roundBet: 0 }]
-    ).sort((left, right) => left.seatIndex - right.seatIndex)
-    if (initialDealerId != null) {
-      this.initialDealerIndex = players.findIndex(candidate => candidate.id === initialDealerId)
-    }
-    this.state = {
-      ...this.state,
-      players,
-      dealerIndex: dealerId == null ? 0 : players.findIndex(candidate => candidate.id === dealerId),
-    }
+    const update = upsertWaitingPlayer(this.state, this.initialDealerIndex, player)
+    this.initialDealerIndex = update.initialDealerIndex
+    this.state = update.state
   }
 
   removePlayer(playerId: PlayerId): void {
     if (this.state.phase !== 'waiting') throw new Error('Cannot remove players during a hand')
-    const priorPlayers = this.state.players
-    const removed = priorPlayers.find(player => player.id === playerId)
-    if (!removed) return
-    const dealerId = priorPlayers[this.state.dealerIndex]?.id
-    const initialDealerId = this.initialDealerIndex == null
-      ? null
-      : priorPlayers[this.initialDealerIndex]?.id
-    const players = priorPlayers.filter(player => player.id !== playerId)
-    const nextSeat = players.findIndex(player => player.seatIndex > removed.seatIndex)
-    const successorIndex = nextSeat >= 0 ? nextSeat : 0
-    const dealerIndex = players.length === 0 ? 0 : dealerId === playerId
-      ? (successorIndex - 1 + players.length) % players.length
-      : players.findIndex(player => player.id === dealerId)
-    if (initialDealerId === playerId) {
-      this.initialDealerIndex = players.length === 0 ? null : successorIndex
-    } else if (initialDealerId != null) {
-      this.initialDealerIndex = players.findIndex(player => player.id === initialDealerId)
-    }
-    this.state = { ...this.state, players, dealerIndex }
+    const update = removeWaitingPlayer(this.state, this.initialDealerIndex, playerId)
+    this.initialDealerIndex = update.initialDealerIndex
+    this.state = update.state
   }
 
   startHand(): void {
@@ -323,8 +310,8 @@ export class PokerGame {
     this.fullRaisesThisRound = 0
 
     const newDealerIndex = this.initialDealerIndex == null
-      ? this.advanceDealerIndex(eligible)
-      : this.resolveInitialDealerIndex(eligible, this.initialDealerIndex)
+      ? advanceDealerIndex(this.state, eligible)
+      : resolveInitialDealerIndex(this.state, eligible, this.initialDealerIndex)
     this.initialDealerIndex = null
 
     this.state = {
@@ -415,7 +402,7 @@ export class PokerGame {
       case 'raise': {
         const amount = this.roundCents(action.amount) // total round bet after raise
         if (!Number.isFinite(amount)) throw new Error('Invalid raise amount')
-        if (!this.hasRaiseRights(playerId)) throw new Error('Action is not reopened for a raise')
+        if (!this.playerHasRaiseRights(playerId)) throw new Error('Action is not reopened for a raise')
         const minRaiseTo = this.roundCents(this.currentBet + this.minRaise)
         if (amount < minRaiseTo) {
           throw new Error(`Minimum raise to ${minRaiseTo}`)
@@ -441,7 +428,7 @@ export class PokerGame {
       case 'all-in': {
         const chips = player.chips
         const newTotal = this.roundCents(alreadyBet + chips)
-        if (!this.hasRaiseRights(playerId) && newTotal > this.currentBet) {
+        if (!this.playerHasRaiseRights(playerId) && newTotal > this.currentBet) {
           throw new Error('Action is not reopened for a raise')
         }
         if (this.state.bettingContext?.legalActions.allInAmount !== newTotal) {
@@ -490,18 +477,10 @@ export class PokerGame {
     const openingPhase = this.getOpeningBettingPhase()
     const inHand = this.getInHandPlayers()
     const n = inHand.length
-    const dealerIdx = this.dealerIdxInHand(inHand)
+    const dealerIdx = dealerIndexInHand(this.state, inHand)
 
-    let sbIdx: number, bbIdx: number, firstActIdx: number
-    if (n === 2) {
-      sbIdx = dealerIdx
-      bbIdx = (dealerIdx + 1) % 2
-      firstActIdx = dealerIdx // heads-up: dealer/SB acts first preflop
-    } else {
-      sbIdx = (dealerIdx + 1) % n
-      bbIdx = (dealerIdx + 2) % n
-      firstActIdx = (dealerIdx + 3) % n
-    }
+    const { smallBlindIndex: sbIdx, bigBlindIndex: bbIdx, firstActorIndex: firstActIdx } =
+      blindPositions(n, dealerIdx)
 
     const sb = inHand[sbIdx]
     const bb = inHand[bbIdx]
@@ -535,12 +514,7 @@ export class PokerGame {
 
     // Build queue: starts at firstActIdx, wraps around, ends with BB (who has option)
     const canBetSet = new Set(this.getCanBetPlayers().map(p => p.id))
-    const queue: PlayerId[] = []
-    for (let i = 0; i < n; i++) {
-      const p = inHand[(firstActIdx + i) % n]
-      if (canBetSet.has(p.id)) queue.push(p.id)
-    }
-    this.bettingQueue = queue
+    this.bettingQueue = openingActionQueue(inHand, firstActIdx, canBetSet)
     this.syncCurrentPlayer()
   }
 
@@ -564,27 +538,9 @@ export class PokerGame {
   }
 
   private reopenBettingAfterRaise(raiserId: PlayerId): void {
-    const canBet = new Set(this.getCanBetPlayers().map(p => p.id))
-    canBet.delete(raiserId)
-    const inQueue = new Set(this.bettingQueue)
-    const raiserIdx = this.state.players.findIndex(p => p.id === raiserId)
-    const n = this.state.players.length
-    const needToReact = this.getInHandPlayers()
-      .filter(p =>
-        !inQueue.has(p.id) &&
-        p.id !== raiserId &&
-        canBet.has(p.id) &&
-        (this.roundBets.get(p.id) ?? 0) < this.currentBet
-      )
-      .sort((a, b) => {
-        const aIdx = this.state.players.findIndex(p => p.id === a.id)
-        const bIdx = this.state.players.findIndex(p => p.id === b.id)
-        const aDist = ((aIdx - raiserIdx + n) % n)
-        const bDist = ((bIdx - raiserIdx + n) % n)
-        return aDist - bDist
-      })
-      .map(p => p.id)
-    this.bettingQueue.push(...needToReact)
+    this.bettingQueue = reopenActionQueue(
+      this.state, this.bettingQueue, this.roundBets, this.currentBet, raiserId,
+    )
   }
 
   private endBettingRound(): void {
@@ -643,21 +599,7 @@ export class PokerGame {
       players: this.state.players.map(p => ({ ...p, roundBet: 0 })),
     }
 
-    const canBet = new Set(this.getCanBetPlayers().map(p => p.id))
-    const tableSize = this.state.players.length
-
-    if (phase.actionOrder !== 'left-of-dealer') {
-      throw new Error(`Betting phase ${phase.id} uses an opening-only action order`)
-    }
-
-    const queue: PlayerId[] = []
-    // Keep the physical button as the anchor even when the dealer folded on an
-    // earlier street. Building this from getInHandPlayers() loses that anchor
-    // and can rotate (or reverse heads-up) postflop action order.
-    for (let i = 1; i <= tableSize; i++) {
-      const p = this.state.players[(this.state.dealerIndex + i) % tableSize]
-      if (canBet.has(p.id)) queue.push(p.id)
-    }
+    const queue = postflopActionQueue(this.state, phase)
 
     if (queue.length === 0) { this.endBettingRound(); return }
     this.bettingQueue = queue
@@ -680,60 +622,9 @@ export class PokerGame {
       }
     }
 
-    const awards: HandResult[] = []
-    const awardEvents: Extract<HandEvent, { type: 'PotAwarded' }>[] = []
-
-    for (const [potIndex, pot] of sidePots.entries()) {
-      const { eligiblePlayerIds, amount } = pot
-      if (eligiblePlayerIds.length === 0) {
-        throw new Error('Cannot award a side pot without eligible players')
-      }
-
-      if (eligiblePlayerIds.length === 1) {
-        const award = { playerId: eligiblePlayerIds[0], amount, handName: '' }
-        awards.push(award)
-        awardEvents.push({
-          type: 'PotAwarded',
-          potIndex,
-          potType: potIndex === 0 ? 'main' : 'side',
-          ...award,
-          isSplit: false,
-        })
-        continue
-      }
-
-      const community = this.state.communityCards
-      const handsToEval = eligiblePlayerIds.map(id => ({
-        holeCards: this.holeCards.get(id)!,
-        communityCards: community,
-      }))
-      const winnerIdxs = findWinnerIndices(handsToEval)
-      const amountCents = Math.round(this.roundCents(amount) * 100)
-      const shareCents = Math.floor(amountCents / winnerIdxs.length)
-      let remainderCents = amountCents - (shareCents * winnerIdxs.length)
-      const winnerPlayerIds = this.orderPlayerIdsLeftOfDealer(
-        winnerIdxs.map(index => eligiblePlayerIds[index])
-      )
-
-      for (const pid of winnerPlayerIds) {
-        const losingHoleCards = eligiblePlayerIds
-          .filter(opponentId => !winnerPlayerIds.includes(opponentId))
-          .map(opponentId => this.holeCards.get(opponentId)!)
-        const handName = describeWinningHand(this.holeCards.get(pid)!, community, losingHoleCards)
-        const awardCents = shareCents + (remainderCents > 0 ? 1 : 0)
-        remainderCents = Math.max(0, remainderCents - 1)
-        const amount = awardCents / 100
-        const award = { playerId: pid, amount, handName }
-        awards.push(award)
-        awardEvents.push({
-          type: 'PotAwarded',
-          potIndex,
-          potType: potIndex === 0 ? 'main' : 'side',
-          ...award,
-          isSplit: winnerPlayerIds.length > 1,
-        })
-      }
-    }
+    const { awards, awardEvents } = resolveShowdownAwards(
+      sidePots, this.holeCards, this.state.communityCards, this.state.players, this.state.dealerIndex,
+    )
 
     for (const [index, award] of awards.entries()) {
       this.mutatePlayer(award.playerId, p => ({ ...p, chips: this.roundCents(p.chips + award.amount) }))
@@ -1037,7 +928,19 @@ export class PokerGame {
     const currentPlayerId = this.bettingQueue[0] ?? null
     const currentPlayer = currentPlayerId ? this.findPlayer(currentPlayerId) : undefined
     const currentRoundBet = currentPlayerId ? (this.roundBets.get(currentPlayerId) ?? 0) : 0
-    const bettingContext = currentPlayer ? this.buildBettingContext(currentPlayer, currentRoundBet) : null
+    const bettingContext = currentPlayer ? buildBettingContext({
+      state: this.state,
+      variant: this.variant,
+      player: currentPlayer,
+      currentRoundBet,
+      currentBet: this.currentBet,
+      minRaise: this.minRaise,
+      fullRaisesThisRound: this.fullRaisesThisRound,
+      totalHandBets: this.totalHandBets,
+      voluntaryHandBets: this.voluntaryHandBets,
+      lastActionBet: this.lastActionBet,
+      lastActionMinRaise: this.lastActionMinRaise,
+    }) : null
     this.state = {
       ...this.state,
       currentPlayerId,
@@ -1045,74 +948,6 @@ export class PokerGame {
       minRaise: this.minRaise,
       canRaise: bettingContext?.legalActions.raise != null,
       bettingContext,
-    }
-  }
-
-  private buildBettingContext(currentPlayer: Player, currentRoundBet: number): BettingContext {
-    const totalPot = this.roundCents(
-      this.state.pot + this.state.players.reduce((sum, player) => sum + player.roundBet, 0)
-    )
-    const toCall = this.roundCents(Math.max(0, this.currentBet - currentRoundBet))
-    const callAmount = this.roundCents(Math.min(toCall, currentPlayer.chips))
-    const eligibleContributionCap = this.roundCents(
-      (this.totalHandBets.get(currentPlayer.id) ?? 0) + callAmount,
-    )
-    const eligiblePot = this.roundCents([...this.totalHandBets.values()].reduce(
-      (sum, contribution) => sum + Math.min(contribution, eligibleContributionCap),
-      0,
-    ))
-    const minRaiseTo = this.roundCents(this.currentBet + this.minRaise)
-    const stackRaiseTo = this.roundCents(currentRoundBet + currentPlayer.chips)
-    const potRaiseTo = this.roundCents(currentRoundBet + totalPot + (2 * callAmount))
-    const maxRaiseTo = this.getMaximumRaiseTo(stackRaiseTo, potRaiseTo, minRaiseTo)
-    const capAllowsRaise = this.variant.bettingStructure.type !== 'fixed-limit'
-      || this.fullRaisesThisRound < this.variant.bettingStructure.maxRaisesPerRound
-    const hasResponsiveOpponent = this.state.players.some(player =>
-      player.id !== currentPlayer.id
-      && player.status === 'active'
-      && player.chips > 0
-    )
-    const hasRaiseRights = hasResponsiveOpponent
-      && this.hasRaiseRights(currentPlayer.id)
-      && capAllowsRaise
-      && stackRaiseTo > this.currentBet
-    const fullRaise = hasRaiseRights && maxRaiseTo >= minRaiseTo
-    const opponents = this.state.players.filter(player =>
-      player.id !== currentPlayer.id && (player.status === 'active' || player.status === 'all-in')
-    )
-    const deepestOpponentStack = opponents.reduce((max, opponent) => Math.max(max, opponent.chips), 0)
-    const effectiveStack = this.roundCents(Math.min(currentPlayer.chips, deepestOpponentStack))
-    const totalHandContribution = this.totalHandBets.get(currentPlayer.id) ?? 0
-    const playerStartingStack = this.roundCents(currentPlayer.chips + totalHandContribution)
-    const voluntaryHandContribution = this.voluntaryHandBets.get(currentPlayer.id) ?? 0
-    const canMoveAllIn = currentPlayer.chips > 0 && (
-      stackRaiseTo <= this.currentBet
-      || (hasRaiseRights && stackRaiseTo <= maxRaiseTo)
-    )
-
-    return {
-      playerId: currentPlayer.id,
-      totalPot,
-      eligiblePot,
-      toCall,
-      callAmount,
-      potOdds: callAmount > 0 ? callAmount / (eligiblePot + callAmount) : 0,
-      toCallPotRatio: callAmount > 0 && eligiblePot > 0 ? callAmount / eligiblePot : 0,
-      potRaiseTo,
-      minRaiseTo,
-      maxRaiseTo,
-      playerStack: currentPlayer.chips,
-      playerStartingStack,
-      voluntaryHandContribution,
-      effectiveStack,
-      spr: eligiblePot > 0 ? effectiveStack / eligiblePot : 0,
-      legalActions: {
-        fold: toCall > 0,
-        check: toCall === 0,
-        callAmount: toCall > 0 ? callAmount : null,
-        raise: fullRaise ? { minAmount: minRaiseTo, maxAmount: maxRaiseTo } : null,
-        allInAmount: canMoveAllIn ? stackRaiseTo : null,
-      },
     }
   }
 
@@ -1126,40 +961,15 @@ export class PokerGame {
     return this.roundCents(this.config.bigBlind * phase.minimumBetBigBlinds)
   }
 
-  private getMaximumRaiseTo(stackRaiseTo: number, potRaiseTo: number, minRaiseTo: number): number {
-    switch (this.variant.bettingStructure.type) {
-      case 'no-limit':
-        return stackRaiseTo
-      case 'pot-limit':
-        return this.roundCents(Math.min(stackRaiseTo, potRaiseTo))
-      case 'fixed-limit':
-        return this.roundCents(Math.min(stackRaiseTo, minRaiseTo))
-    }
-  }
-
-  private hasRaiseRights(playerId: PlayerId): boolean {
-    const betAtLastAction = this.lastActionBet.get(playerId)
-    if (betAtLastAction == null) return true
-
-    const fullRaiseRequired = this.lastActionMinRaise.get(playerId) ?? this.minRaise
-    const raiseFacedSinceLastAction = this.roundCents(this.currentBet - betAtLastAction)
-    return raiseFacedSinceLastAction >= fullRaiseRequired
+  private playerHasRaiseRights(playerId: PlayerId): boolean {
+    return hasRaiseRights(
+      playerId, this.currentBet, this.minRaise, this.lastActionBet, this.lastActionMinRaise,
+    )
   }
 
   private recordPlayerAction(playerId: PlayerId): void {
     this.lastActionBet.set(playerId, this.currentBet)
     this.lastActionMinRaise.set(playerId, this.minRaise)
-  }
-
-  private orderPlayerIdsLeftOfDealer(playerIds: PlayerId[]): PlayerId[] {
-    const playerCount = this.state.players.length
-    return [...playerIds].sort((leftId, rightId) => {
-      const leftIndex = this.state.players.findIndex(player => player.id === leftId)
-      const rightIndex = this.state.players.findIndex(player => player.id === rightId)
-      const leftDistance = ((leftIndex - this.state.dealerIndex + playerCount) % playerCount) || playerCount
-      const rightDistance = ((rightIndex - this.state.dealerIndex + playerCount) % playerCount) || playerCount
-      return leftDistance - rightDistance
-    })
   }
 
   private setStatus(playerId: PlayerId, status: Player['status']): void {
@@ -1185,30 +995,4 @@ export class PokerGame {
     return this.state.players.filter(p => p.status === 'active' && p.chips > 0)
   }
 
-  private dealerIdxInHand(inHand: Player[]): number {
-    const dealer = this.state.players[this.state.dealerIndex]
-    if (!dealer) return 0
-    const idx = inHand.findIndex(p => p.id === dealer.id)
-    return idx >= 0 ? idx : 0
-  }
-
-  private advanceDealerIndex(eligible: Player[]): number {
-    const eligibleIds = new Set(eligible.map(p => p.id))
-    const n = this.state.players.length
-    for (let i = 1; i <= n; i++) {
-      const idx = (this.state.dealerIndex + i) % n
-      if (eligibleIds.has(this.state.players[idx].id)) return idx
-    }
-    return this.state.dealerIndex
-  }
-
-  private resolveInitialDealerIndex(eligible: Player[], preferredIndex: number): number {
-    const eligibleIds = new Set(eligible.map(player => player.id))
-    const playerCount = this.state.players.length
-    for (let offset = 0; offset < playerCount; offset++) {
-      const index = (preferredIndex + offset) % playerCount
-      if (eligibleIds.has(this.state.players[index].id)) return index
-    }
-    return preferredIndex
-  }
 }
