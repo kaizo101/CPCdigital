@@ -98,6 +98,11 @@ passed; the strict calibration and public action-trace gates each matched all
 Production client/server builds, lint, stake invariance, responsive smoke and
 the Android debug build also passed. This is not a clean-commit release gate.
 
+On 23 December 2026, the owner reported a successful manual Android smoke
+test on a POCO X7 Pro using the debug APK built from the dependency candidate
+`95811e4`. ADB confirmed the installed Debug package with version code 802
+and version name `0.8.2`, the metadata used before the release version bump.
+
 ## Behaviour-neutral gate
 
 - Workspace tests, production build and stake invariance stay green after
